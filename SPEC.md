@@ -12,7 +12,7 @@ AI（Claude Code 等）がコーディングする際の詳細仕様書。
 | バンドル | 内容 |
 |---------|------|
 | `RicDOM.min.js` | コア（必須）— Proxy リアクティビティ + JSON→DOM 差分更新 |
-| `RicUI.min.js` | UI コンポーネント集（30+ 部品、5 テーマ）+ パラメータ調整パネル |
+| `RicUI.min.js` | UI コンポーネント集（40 公開関数、5 テーマ）+ パラメータ調整パネル |
 
 バンドルサイズは README.md を参照。
 
@@ -314,7 +314,7 @@ Markdown テキストを VDOM ノードに変換する簡易パーサー。外�
 |-------|------|------|
 | `ctx` | `string[]` | Markdown テキスト（複数渡すと連結） |
 
-対応構文：`# ## ###` 見出し、`**太字**`、`*斜体*`、`` `code` ``、` ``` ` コードブロック（hljs 対応）、`- リスト`、`> 引用`、`[text](url)` リンク、`---` 水平線
+対応構文：`# 〜 ######`（h1〜h6）見出し、`**太字**`、`*斜体*`、`` `code` ``、` ``` ` コードブロック（hljs 対応）、`- リスト`、`> 引用`、`[text](url)` リンク、`---` 水平線
 
 ### Popup
 
@@ -578,7 +578,7 @@ ui_tweak_folder({ label: 'Advanced', open: true, ctx: [...] })
 npm run build        # 全バンドル
 npm run build:core   # RicDOM.min.js
 npm run build:ui     # RicUI.min.js（調整パネル含む）
-npm test             # 295 テスト
+npm test             # 310 テスト
 ```
 
 esbuild でバンドル + minify。`--platform=browser`。
