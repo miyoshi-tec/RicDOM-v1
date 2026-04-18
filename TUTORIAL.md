@@ -197,6 +197,38 @@ create_RicDOM('#app', {
 > **テーマを変えてみよう**: `'light'` を `'dark'`、`'teal'`、`'cyber'`、`'aqua'` に変えて
 > ブラウザをリロードしてみてください。コード変更なしで見た目が切り替わります。
 
+### なぜ `s.page({ ctx: [...] })` と書くのか
+
+初見だと `s.page({ ctx: [...] })` という書き方に驚くかもしれません。React の
+`<Page>...</Page>` や Vue の `<template>` とは違う見た目ですが、理由はシンプルです。
+
+- RicDOM は **ビルドツール不要** が最優先。JSX やテンプレートはトランスパイラが必要
+- `s.page` は **ただの関数** — 呼ぶと JSON（VDOM ノード）を返す
+- `{ tag: 'div', class: 'ric-page', ctx: [...] }` のような JSON を手書きする代わりに、
+  関数が内部状態（テーマ・密度等）を含めて組み立ててくれる
+
+つまり `s.page({ ctx: [...] })` は「page 関数に子要素を渡して、完成した JSON を受け取る」
+だけです。JSX の `<Page>` に相当するものが、ビルドなしで動く関数呼び出しになっている
+と考えてください。
+
+```javascript
+// これと同じことを手書きすると…
+return {
+  tag: 'div', class: 'ric-page',
+  style: '--ric-color-bg:#f9fafb; --ric-color-fg:#111318; ...',
+  ctx: [
+    { tag: 'style', ctx: ['.ric-page { ... } .ric-button { ... }'] },
+    // ...子要素
+  ],
+};
+
+// s.page() が全部やってくれる
+return s.page({ ctx: [/* 子要素だけ書けばいい */] });
+```
+
+他の `create_ui_xxx()` 系（`create_ui_popup` / `create_ui_dialog` / `create_ui_splitter` 等）
+もすべて同じパターンです。`s` のトップレベルに格納し、render 内で関数として呼びます。
+
 ### テーマの動的切替
 
 テーマはプログラムからも変更できます:
@@ -207,6 +239,37 @@ ui_button({ ctx: ['ダークモード'], onclick: () => { s.page.theme = 'dark';
 ```
 
 `s.page.theme = 'dark'` と代入するだけで、画面全体が即座に再描画されます。
+
+### DOM 属性を自由に付与する
+
+`ui_xxx` コンポーネントには、表に載っている引数のほかに任意の DOM 属性を
+そのまま渡せます。`id` / `data-*` / `aria-*` / `onclick` / `class` などが
+外側要素に透過されます。
+
+```javascript
+ui_button({
+  ctx: ['保存'],
+  onclick: save,
+  id: 'save-btn',            // ← id が button 要素に付く
+  'data-action': 'save',     // ← data-* 属性も透過
+  'aria-label': 'Save file', // ← アクセシビリティ属性
+  class: 'emphasized',       // ← 基底クラス ric-button の後ろに連結
+}),
+
+ui_panel({
+  id: 'main',
+  onmouseenter: () => { console.log('hover'); },
+  ctx: [ /* ... */ ],
+}),
+```
+
+`class` を指定しても `ric-button` 等の基底クラスは消えず、後ろに連結される
+ので、テーマスタイルを壊さずにクラスを追加できます。
+
+また、`ui_checkbox` / `ui_range` / `ui_color` のように内部に `<input>` を
+持つコンポーネントでは、`onchange` や `value` は内部 input にだけ掛かり、
+外側の要素には漏れません。そのため、これらのコンポーネントに `id` や
+`onclick` を付けても、イベントハンドラが混線する心配はありません。
 
 ---
 
@@ -336,6 +399,10 @@ create_ui_xxx()  →  s に格納  →  render 内で s.xxx({ ... }) として�
 | `create_ui_toast()` | トースト通知 |
 
 排他制御（popup を 1 つ開くと他が閉じる）は自動管理されます。
+
+dialog と splitter は **controlled mode** にも対応しています。
+`open` / `collapsed` を render 時に渡すと、開閉状態を外部の state で管理できます。
+詳しくは SPEC.md の「Controlled / Uncontrolled パターン」を参照してください。
 
 ---
 

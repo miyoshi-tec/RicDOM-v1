@@ -12,7 +12,7 @@ AI（Claude Code 等）がコーディングする際の詳細仕様書。
 | バンドル | 内容 |
 |---------|------|
 | `RicDOM.min.js` | コア（必須）— Proxy リアクティビティ + JSON→DOM 差分更新 |
-| `RicUI.min.js` | UI コンポーネント集（30+ 部品、5 テーマ）+ パラメータ調整パネル |
+| `RicUI.min.js` | UI コンポーネント集（40 公開関数、5 テーマ）+ パラメータ調整パネル |
 
 バンドルサイズは README.md を参照。
 
@@ -273,6 +273,58 @@ s.dark({ ctx: [...] })
 プロパティ: `theme`, `density`, `font_size`, `disabled`, `layout`
 `disabled: true` → `inert` 属性 + `opacity: 0.45`（Tab フォーカス・クリック・選択を遮断）
 
+### 任意属性の透過（rest スプレッド契約）
+
+すべての `ui_xxx` コンポーネント（layout / surface / control / text）は、
+明示引数にない props を **rest スプレッド**で受け取り、**外側要素**（wrapper）
+にそのまま透過する。これにより `onclick` / `id` / `data-*` / `aria-*` /
+`style` / `class` 等の任意の DOM 属性を自由に付与できる。
+
+```javascript
+ui_button({ ctx: ['Save'], onclick: save, id: 'btn-save', 'data-role': 'primary' })
+ui_panel({ ctx: [...], id: 'main', onmouseenter: hover })
+ui_input({ id: 'name', onchange: handle, 'aria-label': 'Full name' })
+```
+
+**class の連結**: `class` を渡しても基底クラス（`ric-button` 等）は保たれ、
+その後ろにユーザ指定 class が連結される。
+
+```javascript
+ui_button({ class: 'my-btn' }).class      // → "ric-button my-btn"
+ui_panel({ class: 'card', layout: 'row' }) // → "ric-panel ric-panel--row card"
+```
+
+**計算済みフィールドは上書き不可**: `tag` / `class` / `ctx` などコンポーネントの
+責務で決まるフィールドは rest から上書きできない（計算済みの値が必ず勝つ）。
+
+**隔離契約（内部 input を持つコンポーネント）**: `ui_checkbox` / `ui_radiobutton` /
+`ui_range` / `ui_color` は内部に `<input>` を持つが、そこに掛けるべき
+`checked` / `value` / `onchange` / `oninput` は**内部 input に限定**され、
+外側 wrapper 要素には漏れない。これはテストで保証される契約である。
+
+```javascript
+const n = ui_checkbox({ onchange: fn });
+n.onchange           // → undefined（label wrapper には付かない）
+n.ctx[0].onchange    // → fn（内部 input にのみ付く）
+```
+
+**実装ルール**（コンポーネント作者向け）: 戻り値の object リテラルでは
+`...rest` を**先頭**に置き、計算済みフィールドを後から列挙する。これにより
+rest 経由で tag や class を渡されても計算済みの値で上書きされる。
+
+```javascript
+return {
+  ...rest,                                                     // 先頭
+  tag: 'button',
+  class: rest.class ? cls_base + ' ' + rest.class : cls_base,
+  ...(onclick ? { onclick } : {}),
+  ctx,
+};
+```
+
+`...rest` を末尾に置くと `class` キーが rest の値で上書きされ、基底クラスが
+消える（リグレッションあり、`ui_button` / `ui_input` v0.3.1 まで存在）。
+
 ### Control
 
 | 関数 | 説明 |
@@ -314,11 +366,19 @@ Markdown テキストを VDOM ノードに変換する簡易パーサー。外�
 |-------|------|------|
 | `ctx` | `string[]` | Markdown テキスト（複数渡すと連結） |
 
-対応構文：`# ## ###` 見出し、`**太字**`、`*斜体*`、`` `code` ``、` ``` ` コードブロック（hljs 対応）、`- リスト`、`> 引用`、`[text](url)` リンク、`---` 水平線
+対応構文：`# 〜 ######`（h1〜h6）見出し、`**太字**`、`*斜体*`、`` `code` ``、` ``` ` コードブロック（hljs 対応）、`- リスト`、`> 引用`、`[text](url)` リンク、`| a | b |` テーブル（アライメント対応）、`---` 水平線
 
 ### Popup
 
 全て引数なし。popup の排他制御（1つ開くと他が閉じる）はモジュールレベルで自動管理。
+
+**ポータルテーマ上書き**: 全 Popup 系コンポーネント（popup / tooltip / dialog / toast）は
+呼び出し時に `theme` / `density` / `font_size` を指定でき、ポータル要素のテーマを
+`create_ui_page` とは独立に上書きできる。省略時は page のテーマを継承する。
+
+```javascript
+s.dlg({ ..., theme: 'dark', density: 'compact' })  // ダイアログだけ dark テーマ
+```
 
 #### create_ui_popup()
 
@@ -336,7 +396,7 @@ s.cfg({ icon: '⚙', ghost: true, ctx: [...] })
 ```
 
 内部状態: `_o`(open), `_c`(closing), `_d`(dir), `_er`(expand_right), `_p`(pos)
-メソッド: `inst.close()`
+メソッド: `inst.close()` — 即座に閉じる（アニメーションなし。排他制御から呼ばれる）
 
 #### create_ui_tooltip()
 
@@ -349,10 +409,46 @@ dir: `auto` | `top` | `bottom` | `right` | `left`（auto: top→bottom→right�
 
 #### create_ui_dialog()
 
+**uncontrolled（トリガーボタン付き）**:
+
 ```javascript
 s.dlg = create_ui_dialog();
-s.dlg({ trigger_ctx: ['開く'], title: '確認', ctx: [...], actions: [...] })
+s.dlg({
+  trigger_ctx: ['開く'],         // トリガーボタンのラベル
+  trigger_variant: 'primary',    // ボタンの variant（default / primary / ghost）
+  title: '確認',                 // ヘッダーのタイトル
+  ctx: [ui_text({ ctx: ['本当に削除しますか？'] })],  // ダイアログ本体
+  actions: [                     // フッターのアクションボタン列
+    ui_button({ ctx: ['キャンセル'], onclick: () => s.dlg.close() }),
+    ui_button({ ctx: ['削除'], variant: 'primary', onclick: delete_item }),
+  ],
+})
 ```
+
+**controlled（外部 state 管理）**:
+
+```javascript
+s.dlg = create_ui_dialog();
+s.dlg({
+  open:     s.page.show_dlg,                       // 開閉状態（外部管理）
+  on_close: () => { s.page.show_dlg = false; },    // 閉じ要求時のコールバック
+  title: '確認',
+  ctx: [...],
+  actions: [
+    ui_button({ ctx: ['OK'], onclick: () => { s.page.show_dlg = false; } }),
+  ],
+})
+// → 戻り値は null（トリガーボタンなし、ポータルのみ）
+```
+
+- `trigger_ctx` と `open` の併用は禁止（`console.error`）。
+- `on_close` は overlay クリック・✕ ボタン・ESC キーで発火する。
+  親が `open` を `false` にすると閉じアニメーションが再生され、完了後にポータルから除去される。
+- ESC キーは uncontrolled / controlled 両モードで有効。
+
+メソッド:
+- `inst.close()` — アニメーション付きで閉じる。controlled 時は `on_close` を呼ぶ。
+- `inst.open()` — プログラムから開く（uncontrolled のみ。controlled では no-op）。
 
 #### create_ui_toast()
 
@@ -362,9 +458,11 @@ s.toast = create_ui_toast();
 s.toast();
 // 任意のタイミングで表示
 s.toast.show('保存しました', { type: 'success', duration: 3000 });
+s.toast.show('エラー',       { type: 'error',   duration: 0 });  // 0 = 自動消去なし
 ```
 
 type: `default` | `success` | `error` | `warning` | `info`
+メソッド: `inst.show(msg, { type, duration })` — トースト通知を表示する
 
 ### Composite
 
@@ -410,15 +508,52 @@ variant: `line`（アンダーライン、デフォルト）| `pill`（背景色
 #### create_ui_splitter(opts)
 
 ```javascript
-s.split = create_ui_splitter({ side: 'left', size: 240, min: 60, max: 400 });
+s.split = create_ui_splitter({
+  side:        'left',   // 'left' | 'right' | 'top' | 'bottom'
+  size:        240,      // サイドパネルの初期サイズ (px)
+  min:         60,       // 最小サイズ (px)
+  max:         400,      // 最大サイズ (px, null = 制限なし)
+  collapsible: true,     // 折り畳みボタンを表示する（デフォルト: true）
+});
+
+// render 内で呼ぶ（uncontrolled）
 s.split({ side: { ctx: [...] }, main: { ctx: [...] } })
-s.split.toggle()         // 折りたたみ切替
-s.split.collapsed()      // 折りたたみ状態
-s.split.get_size()       // 現在サイズ
-s.split.set_size(300)    // サイズ変更
+
+// render 内で呼ぶ（controlled — 折り畳み状態を外部管理）
+s.split({
+  collapsed:          s.page.sidebar_collapsed,
+  on_collapse_change: (v) => { s.page.sidebar_collapsed = v; },
+  side: { ctx: [...] },
+  main: { ctx: [...] },
+})
+
+// 公開 API
+s.split.toggle()         // 折りたたみ切替（アニメーション付き）
+s.split.collapsed()      // → true/false 折りたたみ状態の取得
+s.split.get_size()       // → number 現在のサイドパネルサイズ (px)
+s.split.set_size(300)    // サイズ変更（DOM も即時反映）
 ```
 
-side: `left` | `right` | `top` | `bottom`
+controlled mode では `collapsed` の値変化でトランジションアニメーションが自動再生される。
+`on_collapse_change(新しい値)` は折り畳みボタンのクリック時に発火する。
+`toggle()` は controlled 時に `on_collapse_change(!current)` を呼ぶ。
+
+### Controlled / Uncontrolled パターン
+
+`create_ui_dialog` と `create_ui_splitter` は **controlled / uncontrolled** の
+2 モードを持つ。制御用 prop（`open` / `collapsed`）が `undefined` なら uncontrolled
+（内部状態で自動管理）、明示的に渡されたら controlled（外部 state が優先）。
+
+| コンポーネント | 制御 prop | コールバック | uncontrolled 時の動作 |
+|---|---|---|---|
+| `create_ui_dialog` | `open` | `on_close` | trigger ボタンで開閉 |
+| `create_ui_splitter` | `collapsed` | `on_collapse_change` | 折り畳みボタンで開閉 |
+
+設計原則:
+- コールバックは「要求の通知」のみ。内部状態は変更しない（親の判断を待つ）。
+- アニメーションは prop の変化を検出して自動再生される。
+- `inst.close()` / `inst.toggle()` は両モードで動作する
+  （controlled 時はコールバックを呼ぶ）。
 
 ### ポータルパターン
 
@@ -557,6 +692,43 @@ ui_tweak_folder({ label: 'Advanced', open: true, ctx: [...] })
 | `{ type, label, ... }` | ui_tweak_row のオプションを上書き |
 | `{ open, keys, ctx }` (folder) | ネストオブジェクトの folder 設定。ctx 指定時はそれを使用 |
 
+#### keys を関数で渡す（動的 keys）
+
+`keys` にオブジェクトの代わりに **関数** を渡すと、毎 render で評価される。
+パラメータの値に応じて他の行を `disabled` にする、`options` を切り替える等に使う。
+
+```javascript
+s.tw = create_ui_tweak_panel({
+  data: params,
+  keys: () => ({
+    symmetric: {},
+    cx_left:  { type: 'range', ...(params.symmetric ? { disabled: true } : {}) },
+    cy_left:  { type: 'range', ...(params.symmetric ? { disabled: true } : {}) },
+  }),
+});
+```
+
+関数は `inst()` が呼ばれるたびに実行される。戻り値は通常の keys オブジェクトと
+同じ形式（`false` / vdom / options object / folder config）。
+
+ネストしたフォルダ内の `keys` も関数を許容する（全階層で動的評価）:
+
+```javascript
+s.tw = create_ui_tweak_panel({
+  data: params,
+  keys: {
+    shape: {
+      open: true,
+      keys: () => ({
+        symmetric: {},
+        cx_left:  { type: 'range', ...(params.shape.symmetric ? { disabled: true } : {}) },
+        cx_right: { type: 'range', ...(params.shape.symmetric ? { disabled: true } : {}) },
+      }),
+    },
+  },
+});
+```
+
 ---
 
 ## 5. コーディング規約
@@ -578,7 +750,7 @@ ui_tweak_folder({ label: 'Advanced', open: true, ctx: [...] })
 npm run build        # 全バンドル
 npm run build:core   # RicDOM.min.js
 npm run build:ui     # RicUI.min.js（調整パネル含む）
-npm test             # 295 テスト
+npm test             # 451 テスト
 ```
 
 esbuild でバンドル + minify。`--platform=browser`。
