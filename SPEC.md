@@ -24,7 +24,7 @@ AI（Claude Code 等）がコーディングする際の詳細仕様書。
 |---|---|
 | **layout** | `create_ui_page` / `ui_col` / `ui_row` / `ui_grid` |
 | **surface** | `ui_panel` / `create_ui_panel` |
-| **control (純関数)** | `ui_button` / `ui_input` / `ui_textarea` / `ui_checkbox` / `ui_radiobutton` / `ui_range` / `ui_color` / `ui_select` / `ui_separator` |
+| **control (純関数)** | `ui_button` / `ui_input` / `ui_textarea` / `ui_checkbox` / `ui_radiobutton` / `ui_range` / `ui_color` / `ui_select` / `ui_separator` / `ui_icon` |
 | **control (state バインド)** | `bind_input` / `bind_textarea` / `bind_checkbox` / `bind_radiobutton` / `bind_range` / `bind_color` / `bind_select` |
 | **control (ヘルパ)** | `focus_when(el, cond)` |
 | **text** | `ui_text` / `ui_code_pre` / `ui_md_pre` |
@@ -690,8 +690,39 @@ RicDOM の推奨環境 (Chrome 135+ / Electron 35+) では問題なし。
 | `ui_color({ value, oninput, disabled })` | カラーピッカー（hex/rgba 自動判定） |
 | `bind_color(s, key, options)` | `s[key]` と双方向バインド |
 | `ui_separator()` | 水平区切り線 |
+| `ui_icon(descriptor, { size, label, spin, strokeWidth, class })` | SVG アイコン (descriptor → SVG VDOM)。後述 |
 | `ui_select({ value, options, onchange, disabled, placeholder })` | `appearance: base-select`（Chrome 135+） |
 | `bind_select(s, key, options)` | `s[key]` と双方向バインド |
+
+#### ui_icon (v0.3.28〜)
+
+アイコンを「データ (JSON descriptor)」として扱い、SVG VDOM に変換する純関数。
+RicUI 本体にはアイコンデータを**含めない**。アイコンピッカー
+(`docs/icon_playground.html`、別途) で「使う分だけ」`const ICONS = {...}` を
+コピーして自分の app に置く設計。これにより RicUI バンドルは太らない。
+
+```javascript
+const ICONS = {
+  check: { s: 2, p: 'M20 6 9 17l-5-5' },   // s=stroke幅 → 線画 (Lucide 系)
+  heart: { p: 'M12 21 ...' },               // s 無し → 塗り (solid 系)
+  menu:  { s: 2, p: ['M4 6h16', 'M4 12h16', 'M4 18h16'] },  // 複数 path
+};
+
+ui_icon(ICONS.check, { size: 20, label: '完了' })   // label → role=img+aria-label
+ui_icon(ICONS.check, { size: 16 })                   // label 省略 → aria-hidden
+ui_icon(ICONS.loader, { spin: true })                // 回転 (spinner)
+ui_button({ ctx: [ui_icon(ICONS.save), '保存'] })    // ボタン内 (gap で自動整列)
+```
+
+- **descriptor**: `{ v?, s?, p }` — `v`=viewBox(既定 `0 0 24 24`)、`s`=stroke-width
+  (あれば stroke モード、無ければ fill モード)、`p`=path の `d` 文字列 or 配列。
+- **色**: `currentColor` 固定。CSS の `color` でテーマに追従する。
+- **size**: 数値(px)or CSS 文字列。既定 `'1em'`(= 親 font-size 追従)。
+- **label**: 指定で `role="img"` + `aria-label`、省略で `aria-hidden="true"`
+  (隣にテキストがある装飾アイコンの二重読み上げを防ぐ)。
+- **spin**: `true` で `@keyframes ric-spin` による回転(spinner 用)。
+- **strokeWidth**: `descriptor.s` の上書き(16px で線が太い時など)。
+- ボタン内に置くと `ric-button` の `gap` で自動的にテキストと横並び・中央揃え。
 
 ### Text
 
