@@ -24,7 +24,7 @@ AI（Claude Code 等）がコーディングする際の詳細仕様書。
 |---|---|
 | **layout** | `create_ui_page` / `ui_col` / `ui_row` / `ui_grid` |
 | **surface** | `ui_panel` / `create_ui_panel` |
-| **control (純関数)** | `ui_button` / `ui_input` / `ui_textarea` / `ui_checkbox` / `ui_radiobutton` / `ui_range` / `ui_color` / `ui_select` / `ui_separator` |
+| **control (純関数)** | `ui_button` / `ui_input` / `ui_textarea` / `ui_checkbox` / `ui_radiobutton` / `ui_range` / `ui_color` / `ui_select` / `ui_separator` / `ui_icon` |
 | **control (state バインド)** | `bind_input` / `bind_textarea` / `bind_checkbox` / `bind_radiobutton` / `bind_range` / `bind_color` / `bind_select` |
 | **control (ヘルパ)** | `focus_when(el, cond)` |
 | **text** | `ui_text` / `ui_code_pre` / `ui_md_pre` |
@@ -683,15 +683,47 @@ RicDOM の推奨環境 (Chrome 135+ / Electron 35+) では問題なし。
 | `focus_when(el, cond)` | 条件の立ち上がりエッジで `el.focus()`。`el` は `handle.refs.get('name')` 等（`render(s)` の `s` は state Proxy で `refs` を持たないため、`create_RicDOM` の戻り値 `handle` を closure 経由で参照する） |
 | `ui_checkbox({ checked, onchange, ctx, disabled })` | checked は 0/1（数値） |
 | `bind_checkbox(s, key, options)` | `s[key]` と双方向バインド |
-| `ui_radiobutton({ name, value, options, onchange })` | options: string[] or {value,label}[] |
+| `ui_radiobutton({ name, value, options, onchange })` | options: string[] or {value,label}[]。label は文字列/数値のほか VDOM ノード・配列も可（ui_icon を混ぜられる） |
 | `bind_radiobutton(s, key, options)` | `s[key]` と双方向バインド |
 | `ui_range({ value, min, max, step, oninput, disabled })` | スライダー + 値表示 |
 | `bind_range(s, key, options)` | `s[key]` と双方向バインド |
 | `ui_color({ value, oninput, disabled })` | カラーピッカー（hex/rgba 自動判定） |
 | `bind_color(s, key, options)` | `s[key]` と双方向バインド |
 | `ui_separator()` | 水平区切り線 |
+| `ui_icon(descriptor, { size, label, spin, strokeWidth, class })` | SVG アイコン (descriptor → SVG VDOM)。後述 |
 | `ui_select({ value, options, onchange, disabled, placeholder })` | `appearance: base-select`（Chrome 135+） |
 | `bind_select(s, key, options)` | `s[key]` と双方向バインド |
+
+#### ui_icon (v0.3.28〜)
+
+アイコンを「データ (JSON descriptor)」として扱い、SVG VDOM に変換する純関数。
+RicUI 本体にはアイコンデータを**含めない**。アイコンピッカー
+(`docs/icon_playground.html`、別途) で「使う分だけ」`const ICONS = {...}` を
+コピーして自分の app に置く設計。これにより RicUI バンドルは太らない。
+
+```javascript
+const ICONS = {
+  check: { p: 'M20 6 9 17l-5-5' },          // s 省略 → stroke 2 (線画。最頻)
+  heart: { s: null, p: 'M12 21 ...' },      // s:null → fill (塗り。solid 系)
+  menu:  { p: ['M4 6h16', 'M4 12h16', 'M4 18h16'] },  // 複数 path
+};
+
+ui_icon(ICONS.check, { size: 20, label: '完了' })   // label → role=img+aria-label
+ui_icon(ICONS.check, { size: 16 })                   // label 省略 → aria-hidden
+ui_icon(ICONS.loader, { spin: true })                // 回転 (spinner)
+ui_button({ ctx: [ui_icon(ICONS.save), '保存'] })    // ボタン内 (gap で自動整列)
+```
+
+- **descriptor**: `{ v?, s?, p }` — `v`=viewBox(既定 `0 0 24 24`)、`s`=stroke-width。
+  **stroke がデフォルト**(省略=2 / 数値=その太さ / `null`=fill モード)。`p`=path の
+  `d` 文字列 or 配列。
+- **色**: `currentColor` 固定。CSS の `color` でテーマに追従する。
+- **size**: 数値(px)or CSS 文字列。既定 `'1em'`(= 親 font-size 追従)。
+- **label**: 指定で `role="img"` + `aria-label`、省略で `aria-hidden="true"`
+  (隣にテキストがある装飾アイコンの二重読み上げを防ぐ)。
+- **spin**: `true` で `@keyframes ric-spin` による回転(spinner 用)。
+- **strokeWidth**: `descriptor.s` の上書き(16px で線が太い時など)。
+- ボタン内に置くと `ric-button` の `gap` で自動的にテキストと横並び・中央揃え。
 
 ### Text
 
@@ -765,6 +797,10 @@ s.menu({ icon: '≡', ctx: [...] })
 
 // ghost（ホバーまで枠を隠す）
 s.cfg({ icon: '⚙', ghost: true, ctx: [...] })
+
+// chevron: true — ラベルモードに開閉インジケータ（▼）を付与（v0.3.28〜）
+// 開いている間は CSS で 180° 回転する（ドロップダウンの affordance）。icon モードでは無視。
+s.dd({ label: '選択肢', chevron: true, ctx: [...] })
 ```
 
 内部状態: `_o`(open), `_c`(closing), `_d`(dir), `_p`(pos), `_m`(measuring, v0.3.27〜), `_eb`(esc_bound, v0.3.27〜)
@@ -1498,6 +1534,31 @@ s.tw = create_ui_tweak_panel({
   },
 });
 ```
+
+#### ctx を関数で渡す（自前 get/set の動的追従）
+
+`create_ui_tweak_panel` の `ctx` に **関数** を渡すと、毎 render で再評価される
+（`keys` と同じ流儀）。自前 `get`/`set` の `ui_tweak_row` を `ctx` で組む場合は
+**必ず関数で渡す**こと。静的配列だと初回評価のまま固定され、`get` が再実行されない
+ため、外部で値が変わっても表示が追従しない（例: radio の `checked` が古いまま）。
+
+```javascript
+// ✅ 関数 → 毎 render で get が再評価され、外部変更に追従する
+s.tw = create_ui_tweak_panel({
+  ctx: () => [
+    ui_tweak_row({ label: 'テーマ', type: 'radiobutton',
+      options: ['light', 'dark'],
+      get: () => page.theme,            // 外部 state を読む
+      set: (v) => set_theme(v) }),
+  ],
+});
+
+// ❌ 静的配列 → 初回の get 値で固定。page.theme が変わっても radio が更新されない
+s.tw = create_ui_tweak_panel({ ctx: [ ui_tweak_row({ ... }) ] });
+```
+
+`data` を使う Tier 1/2 では行が毎 render で自動再生成されるためこの問題は起きない。
+これは Tier 3（`ctx` 手組み）を factory に載せる場合の注意点。
 
 ---
 
