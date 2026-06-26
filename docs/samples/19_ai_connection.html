@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="各種 LLM を OpenAI 互換として切替・接続確認する設定ダイアログ。create_ui_dialog / ui_tabs のリファレンス。">
+  <meta name="author" content="miyoshi-tec">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://miyoshi-tec.github.io/RicDOM/samples/19_ai_connection.html">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://miyoshi-tec.github.io/RicDOM/samples/19_ai_connection.html">
+  <meta property="og:title" content="AI 接続設定ダイアログ — RicDOM">
+  <meta property="og:description" content="各種 LLM を OpenAI 互換として切替・接続確認する設定ダイアログ。create_ui_dialog / ui_tabs のリファレンス。">
+  <meta property="og:site_name" content="RicDOM">
+  <meta property="og:locale" content="ja_JP">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="AI 接続設定ダイアログ — RicDOM">
+  <meta name="twitter:description" content="各種 LLM を OpenAI 互換として切替・接続確認する設定ダイアログ。">
+  <title>AI 接続設定ダイアログ — RicUI</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+  <style>
+    body { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+    .page-intro { padding: 14px 20px; margin: 0; font-size: 14px; line-height: 1.6;
+                  border-bottom: 1px solid rgba(0,0,0,0.08); background: rgba(0,0,0,0.02); }
+    .page-intro code { background: rgba(0,0,0,0.06); padding: 1px 5px; border-radius: 3px;
+                       font-family: ui-monospace, monospace; font-size: 12.5px; }
+    /* アイコンのみの正方ボタン (34x32)。テーマ変数で配色。*/
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 32px; flex: 0 0 auto; cursor: pointer;
+      background: var(--ric-color-control, #fff); color: var(--ric-color-fg, #111);
+      border: 1px solid var(--ric-color-border, #d0d0d0); border-radius: 6px;
+    }
+    .icon-btn:hover:not(:disabled) { background: var(--ric-color-control-hover, #ececec); }
+    .icon-btn:disabled { opacity: .45; cursor: default; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; display: inline-block; }
+    .status-dot.on { background: #22c55e; }
+  </style>
+  <script src="../RicDOM.min.js"></script>
+  <script src="../RicUI.min.js"></script>
+</head>
+<body>
+<div id="nav_bar" data-sample="19">
+    <!-- ▼ 静的 SEO fallback (RicDOM の最初の render で innerHTML='' により消える) ▼ -->
+    <header>
+      <h1>AI 接続設定ダイアログ — RicDOM</h1>
+      <p>各種 LLM を OpenAI 互換として切替・接続確認する設定ダイアログ。create_ui_dialog / ui_tabs のリファレンス。</p>
+    </header>
+    <p><small>これは <strong>RicDOM</strong> 公式のサンプルページです。
+    JavaScript を有効にすると、ナビゲーションバーと実動するデモが表示されます。</small></p>
+    <nav>
+      <a href="../index.html">← RicDOM トップ</a> ·
+      <a href="https://github.com/miyoshi-tec/RicDOM/blob/main/docs/samples/19_ai_connection.html">GitHub でソースを見る</a> ·
+      <a href="https://github.com/miyoshi-tec/RicDOM">リポジトリ</a>
+    </nav>
+    <!-- ▲ 静的 SEO fallback はここまで ▲ -->
+  </div>
+<p class="page-intro">
+  <strong>AI 接続設定ダイアログ</strong>のリファレンス実装。LM Studio / Ollama / OpenAI /
+  Claude / Gemini / Grok / その他 を <strong>OpenAI 互換</strong>として切り替え、
+  <code>GET /models</code> で一覧取得・<code>POST /chat/completions</code> で接続テストします。
+  <code>create_ui_dialog</code>(controlled・<code>width</code> 指定)、<code>ui_tabs</code>(pill で択一)、
+  <code>ui_select / ui_input</code>、<code>ui_icon</code> の組み合わせ例。
+  設定は <code>localStorage</code> に保存しますが <strong>API キーは保存しません</strong>。
+  一覧取得・接続テストはブラウザ直 fetch のため <strong>CORS の影響</strong>を受けます
+  (UI の表示・操作は接続先が無くても確認できます)。下ペインに実コードを表示しています。
+  <br><small>提供: 三好製作所 — 実アプリの設定 UI を切り出した寄稿サンプル。</small>
+</p>
+<div id="app-frame" style="flex:1;min-height:0;overflow:hidden"></div>
+
+<script type="text/plain" id="src-demo">
+// ── AI 接続設定ダイアログ ──
+//
+// 🎯 RicDOM/RicUI の見どころ:
+//   - create_ui_dialog (controlled): open/on_close を外部 state で管理。overlay / Esc /
+//     背景クリック / フォーカス / .ric-page スコープを内蔵。width で横長に。
+//   - ui_tabs (variant:'pill'): プロバイダの択一切替を「タブ」で見せる典型例。
+//   - 単一 create_RicDOM インスタンスで cfg / models / status を s.* に保持し
+//     リアクティブに完結。モーダル内容も必ず create_ui_page スコープ内に描く。
+
+const { create_RicDOM } = RicDOM;
+const { create_ui_page, create_ui_dialog, ui_panel, ui_row, ui_col, ui_text,
+        ui_button, ui_tabs, ui_input, ui_select, ui_icon } = RicUI;
+
+// ── アイコン (Lucide(ISC) は ricdom-icon CLI 出力を貼付。手書きしない) ──
+// Lucide icons (settings, refresh-cw, plug-zap) © Lucide contributors, ISC License.
+const ICONS = {
+  circleCheck:   { p: ['M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20z', 'm9 12 2 2 4-4'] },
+  triangleAlert: { p: ['M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'M12 9v4', 'M12 17h.01'] },
+  settings:      { p: ['M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z'] },
+  refreshCw:     { p: ['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5', 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5'] },
+  plugZap:       { p: ['M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z', 'm2 22 3-3', 'M7.5 13.5 10 11', 'M10.5 16.5 13 14', 'm18 3-4 4h6l-4 4'] },
+};
+
+// ── 接続モード (ローカル + 外部API。すべて OpenAI 互換として扱う) ──
+const LOCAL_MODES = ['lmstudio', 'ollama'];
+const EXTERNAL_MODES = ['openai', 'claude', 'gemini', 'grok', 'custom'];
+const MODES = [...LOCAL_MODES, ...EXTERNAL_MODES];
+const MODE_LABELS = { lmstudio: 'LM Studio', ollama: 'Ollama', openai: 'OpenAI', claude: 'Claude', gemini: 'Gemini', grok: 'Grok', custom: 'その他' };
+const DEFAULTS = {
+  lmstudio: { baseURL: 'http://localhost:1234/v1', model: '' },
+  ollama:   { baseURL: 'http://localhost:11434/v1', model: '' },
+  openai:   { baseURL: 'https://api.openai.com/v1', model: '', apiKey: '' },
+  claude:   { baseURL: '', model: '', apiKey: '' },
+  gemini:   { baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', model: '', apiKey: '' },
+  grok:     { baseURL: 'https://api.x.ai/v1', model: '', apiKey: '' },
+  custom:   { baseURL: '', model: '', apiKey: '' },
+};
+const MODE_HINTS = {
+  openai: 'OpenAI の API Key を入力し「一覧取得」または Model を手入力',
+  claude: 'Claude は OpenAI 互換プロキシ (LiteLLM / OpenRouter 等) の Endpoint と Key を入力',
+  gemini: 'Gemini の API Key を入力 (公式の OpenAI 互換エンドポイント)',
+  grok:   'xAI(Grok) の API Key を入力し Model を指定',
+  custom: 'OpenAI 互換の Endpoint と (必要なら) API Key を入力',
+};
+const isExternal = (mode) => EXTERNAL_MODES.includes(mode);
+const apiKeyFor = (mode, cfg) => (isExternal(mode) ? (cfg.apiKey || '') : ''); // APIキーは外部APIのみ有効
+const endpointBase = (u) => (u || '').trim().replace(/\/+$/, '');
+const activeCfg = (s) => { const m = s.cfg.mode, c = s.cfg[m]; return { mode: m, baseURL: c.baseURL, model: c.model, apiKey: apiKeyFor(m, c) }; };
+
+function loadCfg() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('ricAiDialogCfg') || '{}'); } catch {}
+  const pick = (m) => ({ baseURL: saved[m]?.baseURL ?? DEFAULTS[m].baseURL, model: saved[m]?.model ?? DEFAULTS[m].model, ...(isExternal(m) ? { apiKey: '' } : {}) });
+  const cfg = { mode: MODES.includes(saved.mode) ? saved.mode : 'lmstudio' };
+  for (const m of MODES) cfg[m] = pick(m);
+  return cfg;
+}
+function saveCfg(cfg) {
+  const out = { mode: cfg.mode };
+  for (const m of MODES) out[m] = { baseURL: cfg[m].baseURL, model: cfg[m].model }; // APIキーは保存しない
+  localStorage.setItem('ricAiDialogCfg', JSON.stringify(out));
+}
+
+// 設定変更 (s は単一インスタンスなので代入で自動再描画)
+const setCfgField = (s, m, k, v) => { s.cfg = { ...s.cfg, [m]: { ...s.cfg[m], [k]: v } }; saveCfg(s.cfg); };
+const setStatus = (s, key, m, state, msg) => { s[key] = { ...s[key], [m]: { state, msg } }; };
+function setMode(s, m) { s.cfg = { ...s.cfg, mode: m }; saveCfg(s.cfg); }
+
+// ── モデル一覧取得 (GET {endpoint}/models)。ブラウザ直fetch (CORS注意) ──
+async function fetchModels(s, mode) {
+  const cfg = s.cfg[mode];
+  if (!endpointBase(cfg.baseURL)) { setStatus(s, 'modelStatus', mode, 'error', 'Endpoint を入力してください'); return; }
+  setStatus(s, 'modelStatus', mode, 'loading', '');
+  try {
+    const headers = {}; const key = apiKeyFor(mode, cfg); if (key) headers.authorization = 'Bearer ' + key;
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(endpointBase(cfg.baseURL) + '/models', { headers, signal: ctrl.signal }); clearTimeout(t);
+    if (!res.ok) { setStatus(s, 'modelStatus', mode, 'error', `HTTP ${res.status}`); return; }
+    const j = await res.json();
+    const models = (Array.isArray(j.data) ? j.data : Array.isArray(j.models) ? j.models : []).map((x) => x.id || x.name).filter(Boolean);
+    s.models = { ...s.models, [mode]: models };
+    if (models.length && !models.includes(cfg.model)) setCfgField(s, mode, 'model', models[0]);
+    setStatus(s, 'modelStatus', mode, 'ok', models.length ? `${models.length} 個のモデルを取得` : 'モデルが見つかりません');
+  } catch (e) { setStatus(s, 'modelStatus', mode, 'error', e.name === 'AbortError' ? '接続できません (タイムアウト/CORS)' : String(e.message || e)); }
+}
+
+// ── 接続テスト (POST {endpoint}/chat/completions に最小リクエスト) ──
+async function testConnection(s, mode) {
+  const cfg = s.cfg[mode];
+  if (!endpointBase(cfg.baseURL)) { setStatus(s, 'testStatus', mode, 'error', 'Endpoint を入力してください'); return; }
+  if (!cfg.model?.trim()) { setStatus(s, 'testStatus', mode, 'error', 'Model を選択してください'); return; }
+  setStatus(s, 'testStatus', mode, 'loading', '');
+  try {
+    const headers = { 'content-type': 'application/json' }; const key = apiKeyFor(mode, cfg); if (key) headers.authorization = 'Bearer ' + key;
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000); const t0 = Date.now();
+    const res = await fetch(endpointBase(cfg.baseURL) + '/chat/completions', {
+      method: 'POST', headers, signal: ctrl.signal,
+      body: JSON.stringify({ model: cfg.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 8, stream: false }),
+    });
+    clearTimeout(t);
+    if (!res.ok) { setStatus(s, 'testStatus', mode, 'error', `HTTP ${res.status}`); return; }
+    await res.json().catch(() => null);
+    setStatus(s, 'testStatus', mode, 'ok', `応答OK (${Date.now() - t0}ms)`);
+  } catch (e) { setStatus(s, 'testStatus', mode, 'error', e.name === 'AbortError' ? 'タイムアウト' : String(e.message || e)); }
+}
+
+// ── 接続設定パネル (ダイアログ本体) ──
+function buildConfigPanel(s) {
+  const mode = s.cfg.mode, cfg = s.cfg[mode], ext = isExternal(mode);
+  const models = s.models[mode] || [], st = s.modelStatus[mode] || {}, tst = s.testStatus[mode] || {};
+
+  // プロバイダ選択タブ (ui_tabs = 単一選択をタブ表示。pill バリアント)
+  const tabs = ui_tabs({
+    items: MODES.map((m) => ({ key: m, label: MODE_LABELS[m] })),
+    active: mode,
+    onchange: (key) => setMode(s, key),
+    variant: 'pill',
+  });
+
+  const modelRow = ui_row({ style: { alignItems: 'center', gap: '8px', flexWrap: 'wrap' }, ctx: [
+    ui_text({ variant: 'label', ctx: ['Model:'] }),
+    models.length > 0
+      ? ui_select({ value: cfg.model, options: models, onchange: (e) => setCfgField(s, mode, 'model', e.target.value), style: { flex: 1, minWidth: '130px' } })
+      : { tag: 'div', style: { flex: 1, minWidth: '130px' }, ctx: [ui_input({ value: cfg.model, placeholder: '一覧取得 or 手入力', oninput: (e) => setCfgField(s, mode, 'model', e.target.value) })] },
+    { tag: 'button', class: 'icon-btn', title: '一覧取得', disabled: st.state === 'loading', onclick: () => fetchModels(s, mode),
+      ctx: [ui_icon(ICONS.refreshCw, { size: 16, spin: st.state === 'loading' })] },
+    { tag: 'button', class: 'icon-btn', title: '接続テスト', disabled: tst.state === 'loading' || !cfg.model?.trim(), onclick: () => testConnection(s, mode),
+      ctx: [ui_icon(ICONS.plugZap, { size: 16, spin: tst.state === 'loading' })] },
+  ]});
+
+  return ui_panel({ style: { margin: 0, border: 0, display: 'flex', flexDirection: 'column', gap: '8px' }, ctx: [
+    tabs,
+    ui_row({ style: { alignItems: 'center', gap: '8px' }, ctx: [
+      ui_text({ variant: 'label', ctx: ['Endpoint:'] }),
+      { tag: 'div', style: { flex: 1 }, ctx: [ui_input({ value: cfg.baseURL, placeholder: DEFAULTS[mode].baseURL, oninput: (e) => setCfgField(s, mode, 'baseURL', e.target.value) })] },
+    ]}),
+    ext ? ui_row({ style: { alignItems: 'center', gap: '8px' }, ctx: [
+      ui_text({ variant: 'label', ctx: ['API Key:'] }),
+      { tag: 'div', style: { flex: 1 }, ctx: [ui_input({ type: 'password', value: cfg.apiKey || '', placeholder: 'sk-... (保存されません)', oninput: (e) => setCfgField(s, mode, 'apiKey', e.target.value) })] },
+    ]}) : null,
+    modelRow,
+    st.msg
+      ? ui_text({ variant: 'label', style: st.state === 'error' ? { color: 'rgb(153,27,27)' } : {}, ctx: [st.state === 'error' ? ui_icon(ICONS.triangleAlert, { size: 13 }) : null, ' ' + st.msg] })
+      : ui_text({ variant: 'muted', ctx: [ext ? MODE_HINTS[mode] : 'サーバー起動後「一覧取得」でモデルを読み込めます'] }),
+    tst.msg
+      ? ui_text({ variant: 'label', style: { color: tst.state === 'error' ? 'rgb(153,27,27)' : 'rgb(21,128,61)' }, ctx: [ui_icon(tst.state === 'error' ? ICONS.triangleAlert : ICONS.circleCheck, { size: 13 }), (tst.state === 'error' ? ' 接続失敗: ' : ' ') + tst.msg] })
+      : null,
+  ]});
+}
+
+// ── アプリ (単一 create_RicDOM インスタンス) ──
+create_RicDOM('#mount-demo', {
+  cfg: loadCfg(),
+  models: {}, modelStatus: {}, testStatus: {},
+  settingsOpen: false,
+  page: create_ui_page(window._ric_settings ?? { theme: 'light', font_size: 'md' }),
+  dlg: create_ui_dialog(), // 公式ダイアログ (overlay/Esc/✕/フォーカス/スコープ内蔵)
+  render(s) {
+    const ac = activeCfg(s);
+    const connected = s.testStatus[ac.mode]?.state === 'ok' || s.modelStatus[ac.mode]?.state === 'ok';
+
+    // controlled モード。render で毎回呼ぶ (portal 登録)。戻り値 null。
+    // width: 640 で横長に (data-ric-role の CSS 上書きは不要、v0.3.31〜)。
+    const dialog = s.dlg({
+      open: s.settingsOpen,
+      on_close: () => { s.settingsOpen = false; },
+      title: 'AI接続設定',
+      width: 640,
+      ctx: [buildConfigPanel(s)],
+    });
+
+    return s.page({ style: { height: '100%', overflow: 'auto', padding: '24px', borderRadius: 0 }, ctx: [
+      ui_panel({ ctx: [
+        ui_text({ variant: 'title', ctx: ['AI 接続設定ダイアログ'] }),
+        ui_text({ variant: 'muted', ctx: ['LM Studio / Ollama / OpenAI / Claude / Gemini / Grok / その他 を OpenAI 互換として切替。一覧取得・接続テスト付き。'] }),
+        ui_row({ style: { alignItems: 'center', gap: '10px', marginTop: '12px' }, ctx: [
+          ui_button({ variant: 'primary', ctx: [ui_icon(ICONS.settings, { size: 15 }), ' AI接続設定を開く'], onclick: () => { s.settingsOpen = true; } }),
+          { tag: 'span', class: 'status-dot' + (connected ? ' on' : '') },
+          ui_text({ variant: 'muted', ctx: [(connected ? '接続確認済み — ' : '未接続 — ') + `${MODE_LABELS[ac.mode]}: ${ac.model || 'モデル未設定'}`] }),
+        ]}),
+      ]}),
+      dialog,
+    ]});
+  },
+});
+</script>
+
+<!-- ════════════════════════════════════════════════════════════════
+     ここから下は docs サイト用のラッパー (デモ本体ではない)。
+     上の <script type="text/plain" id="src-demo"> を取り出して eval し、
+     #mount-demo にデモを流し込み、その下にコードペインを並べるだけ。
+     ════════════════════════════════════════════════════════════════ -->
+<script src="_nav_bar.js"></script>
+<script>
+(() => {
+  const { create_RicDOM } = RicDOM;
+  const { create_ui_page, create_ui_splitter, ui_code_pre } = RicUI;
+  const demo_src = document.getElementById('src-demo').textContent.trim();
+
+  create_RicDOM('#app-frame', {
+    page: create_ui_page(window._ric_settings ?? { theme: 'light', font_size: 'lg' }),
+    outer_sp: create_ui_splitter({ side: 'bottom', size: 340, min: 120, collapsible: true }),
+
+    render(s) {
+      return s.page({
+        style: { height: '100%', padding: 0, borderRadius: 0,
+                 display: 'flex', flexDirection: 'column' },
+        ctx: [
+          s.outer_sp({
+            main: { ctx: [{ tag: 'div', id: 'mount-demo', style: { height: '100%' } }] },
+            side: {
+              style: { height: '100%', overflow: 'auto', padding: 0 },
+              ctx: [
+                ui_code_pre({
+                  lang: 'javascript',
+                  ctx: [demo_src],
+                  style: { margin: 0, borderRadius: 0, border: 0, height: '100%' },
+                }),
+              ],
+            },
+          }),
+        ],
+      });
+    },
+  });
+
+  requestAnimationFrame(() => { new Function(demo_src)(); });
+})();
+</script>
+</body>
+</html>
