@@ -764,7 +764,7 @@ v0.4.0 から、[PolyForm Noncommercial License 1.0.0](https://polyformproject.o
 | 商用製品への組み込み・SaaS・受託での再配布 | **要相談** |
 
 「要相談」は禁止ではありません。用途と規模を添えてご連絡ください。
-連絡先: info@miyoshi-seisakusyo.jp
+連絡先: support@miyoshi-seisakusyo.jp
 
 **バージョン境界**: v0.3.38 以前のリリースは、それぞれに同梱された旧ライセンス
 （非商用 MIT / 商用要相談の自作条文）のままです。本デュアル許諾は遡及せず、
