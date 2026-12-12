@@ -1,5 +1,5 @@
 {
-  "_comment": "RicDOM アイコンのソース (手書き・オリジナルの単純幾何アイコン)。scripts/build_icons.js が検証して docs/icons/icons.json を生成する。viewBox は全て 0 0 24 24、stroke-width 2 を既定とする (Lucide 互換スタイル)。p は path の d。複数 path は配列。s 省略 = stroke 2、fill:null = 塗りつぶしモード。",
+  "_comment": "RicDOM アイコンのソース。36 個のうち 23 個は Feather (MIT)、5 個は Lucide (ISC) に由来し、オリジナルは 8 個 (由来の表とライセンスは docs/icons/ATTRIBUTION.md)。scripts/build_icons.js が検証して docs/icons/icons.json を生成する。viewBox は全て 0 0 24 24、stroke-width 2 を既定とする (Lucide 互換スタイル)。p は path の d。複数 path は配列。s 省略 = stroke 2、fill:null = 塗りつぶしモード。",
   "icons": {
     "x":               { "p": "M18 6 6 18M6 6l12 12" },
     "plus":            { "p": "M12 5v14M5 12h14" },

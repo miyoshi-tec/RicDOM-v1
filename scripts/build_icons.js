@@ -94,7 +94,7 @@ const main = () => {
   const output = {
     _meta: {
       generator: 'scripts/build_icons.js',
-      note: 'RicDOM original simple icons. ui_icon(descriptor, opts) に渡す。詳細は docs/icons/ATTRIBUTION.md',
+      note: 'RicDOM icons (most derive from Feather (MIT) or Lucide (ISC); origins and licenses in docs/icons/ATTRIBUTION.md). ui_icon(descriptor, opts) に渡す。',
       // AI エージェント向け: ここに無いアイコンは `npx ricdom-icon <name>` で取得すること
       // (Lucide も自動で path 化される)。descriptor の path を記憶から手書きしないこと
       // — sub-path 欠落等で静かに壊れる (実例あり)。どうしても手書きが必要な状況なら、
