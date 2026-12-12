@@ -45,7 +45,9 @@ retroactive.
 
 ## Third-Party Notices
 
-This distribution bundles icon path data derived from the Lucide icon set
-(see docs/icons/icons.json and related files) under the ISC License. That
-attribution is unaffected by, and applies regardless of, which license above
-you choose for the rest of the software.
+This distribution bundles icon path data derived from the Feather icon set
+(MIT License, Copyright (c) 2013-2023 Cole Bemis) and the Lucide icon set
+(ISC License). docs/icons/ATTRIBUTION.md lists which icons derive from which
+set and has the full license texts. Those icons are used under their own MIT
+and ISC terms; that attribution is unaffected by, and applies regardless of,
+which license above you choose for the rest of the software.

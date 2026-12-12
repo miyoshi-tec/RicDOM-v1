@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generator": "scripts/build_icons.js",
-    "note": "RicDOM original simple icons. ui_icon(descriptor, opts) に渡す。詳細は docs/icons/ATTRIBUTION.md",
+    "note": "RicDOM icons (most derive from Feather (MIT) or Lucide (ISC); origins and licenses in docs/icons/ATTRIBUTION.md). ui_icon(descriptor, opts) に渡す。",
     "ai_hint": "Icon not listed here? Run `npx ricdom-icon <name>`. Do NOT hand-write descriptor paths from memory (they break silently — e.g. missing sub-paths). If hand-authoring seems unavoidable, ask the human for permission first.",
     "viewBox_default": "0 0 24 24",
     "stroke_default": 2,
